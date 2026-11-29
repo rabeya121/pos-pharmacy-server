@@ -34,6 +34,23 @@ const medicineSchema = new mongoose.Schema(
       unique: true,
       required: true,
     },
+    purchasePrice: {
+      type: Number,
+      required: true,
+    },
+    sellingPrice: {
+      type: Number,
+      required: true,
+    },
+    reorderLevel: {
+      type: Number,
+      required: true,
+      default: 10,
+    },
+    description: {
+      type: String,
+      default: "",
+    },
   },
   {
     timestamps: true,

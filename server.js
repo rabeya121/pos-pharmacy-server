@@ -1,6 +1,11 @@
 const express = require("express");
+const cors = require("cors");
 
 const app = express();
+
+app.use(cors());
+app.use(express.json());
+
 const mongoose = require("mongoose");
 const Medicine = require("./models/Medicine");
 
@@ -12,10 +17,18 @@ app.get("/", (req, res) => {
   res.send("Pharmacy POS Server is Running!");
 });
 
-app.use(express.json());
-
 app.post("/api/medicines", async (req, res) => {
   try {
+    const existingMedicine = await Medicine.findOne({
+      barcode: req.body.barcode,
+    });
+
+    if (existingMedicine) {
+      return res.status(400).json({
+        message: "Barcode already exists",
+      });
+    }
+
     const medicine = await Medicine.create(req.body);
 
     res.status(201).json(medicine);
@@ -29,12 +42,89 @@ app.post("/api/medicines", async (req, res) => {
 
 app.get("/api/medicines", async (req, res) => {
   try {
-    const medicines = await Medicine.find();
+    const { search, sortBy = "createdAt", order = "desc" } = req.query;
 
-    res.json(medicines);
+    const page = Number(req.query.page) || 1;
+    const limit = Number(req.query.limit) || 10;
+    const skip = (page - 1) * limit;
+
+    let filter = {};
+
+    if (search) {
+      filter = {
+        $or: [
+          { name: { $regex: search, $options: "i" } },
+          { genericName: { $regex: search, $options: "i" } },
+          { barcode: { $regex: search, $options: "i" } },
+        ],
+      };
+    }
+
+    const sortOrder = order === "asc" ? 1 : -1;
+
+    const medicines = await Medicine.find(filter)
+      .sort({ [sortBy]: sortOrder })
+      .skip(skip)
+      .limit(limit);
+
+    const total = await Medicine.countDocuments(filter);
+
+    res.json({
+      medicines,
+      pagination: {
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit),
+      },
+    });
   } catch (error) {
     res.status(500).json({
       message: "Failed to fetch medicines",
+      error: error.message,
+    });
+  }
+});
+
+app.put("/api/medicines/:id", async (req, res) => {
+  try {
+    const medicine = await Medicine.findByIdAndUpdate(req.params.id, req.body, {
+      new: true,
+      runValidators: true,
+    });
+
+    if (!medicine) {
+      return res.status(404).json({
+        message: "Medicine not found",
+      });
+    }
+
+    res.json(medicine);
+  } catch (error) {
+    res.status(500).json({
+      message: "Failed to update medicine",
+      error: error.message,
+    });
+  }
+});
+
+app.delete("/api/medicines/:id", async (req, res) => {
+  try {
+    const medicine = await Medicine.findByIdAndDelete(req.params.id);
+
+    if (!medicine) {
+      return res.status(404).json({
+        message: "Medicine not found",
+      });
+    }
+
+    res.json({
+      message: "Medicine deleted successfully",
+      medicine,
+    });
+  } catch (error) {
+    res.status(500).json({
+      message: "Failed to delete medicine",
       error: error.message,
     });
   }
