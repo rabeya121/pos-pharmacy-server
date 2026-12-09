@@ -85,6 +85,39 @@ app.get("/api/medicines", async (req, res) => {
     });
   }
 });
+app.get("/api/medicines/stats", async (req, res) => {
+  try {
+    const now = new Date();
+    const next30Days = new Date();
+    next30Days.setDate(now.getDate() + 30);
+
+    const totalMedicines = await Medicine.countDocuments();
+
+    const lowStockCount = await Medicine.countDocuments({
+      $expr: { $lte: ["$stockQuantity", "$reorderLevel"] },
+    });
+
+    const expiringSoonCount = await Medicine.countDocuments({
+      expiryDate: { $gte: now, $lte: next30Days },
+    });
+
+    const expiredCount = await Medicine.countDocuments({
+      expiryDate: { $lt: now },
+    });
+
+    res.json({
+      totalMedicines,
+      lowStockCount,
+      expiringSoonCount,
+      expiredCount,
+    });
+  } catch (error) {
+    res.status(500).json({
+      message: "Failed to fetch stats",
+      error: error.message,
+    });
+  }
+});
 
 app.put("/api/medicines/:id", async (req, res) => {
   try {
