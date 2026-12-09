@@ -42,10 +42,19 @@ const medicineSchema = new mongoose.Schema(
       type: Number,
       required: true,
     },
+    stockQuantity: {
+      type: Number,
+      required: true,
+      default: 0,
+      min: 0,
+    },
     reorderLevel: {
       type: Number,
       required: true,
       default: 10,
+    },
+    expiryDate: {
+      type: Date,
     },
     description: {
       type: String,
