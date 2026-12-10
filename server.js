@@ -8,7 +8,7 @@ app.use(express.json());
 
 const mongoose = require("mongoose");
 const Medicine = require("./models/Medicine");
-
+const Supplier = require("./models/Supplier");
 require("dotenv").config();
 
 const PORT = 8000;
@@ -174,6 +174,38 @@ app.delete("/api/medicines/:id", async (req, res) => {
   } catch (error) {
     res.status(500).json({
       message: "Failed to delete medicine",
+      error: error.message,
+    });
+  }
+});
+
+app.post("/api/suppliers", async (req, res) => {
+  try {
+    if (!req.body.name || !req.body.phone) {
+      return res.status(400).json({
+        message: "Supplier name and phone are required",
+      });
+    }
+
+    const supplier = await Supplier.create(req.body);
+
+    res.status(201).json(supplier);
+  } catch (error) {
+    res.status(500).json({
+      message: "Failed to create supplier",
+      error: error.message,
+    });
+  }
+});
+
+app.get("/api/suppliers", async (req, res) => {
+  try {
+    const suppliers = await Supplier.find().sort({ createdAt: -1 });
+
+    res.json({ suppliers });
+  } catch (error) {
+    res.status(500).json({
+      message: "Failed to fetch suppliers",
       error: error.message,
     });
   }
