@@ -85,6 +85,22 @@ app.get("/api/medicines", async (req, res) => {
     });
   }
 });
+app.get("/api/medicines/low-stock", async (req, res) => {
+  try {
+    const medicines = await Medicine.find({
+      $expr: { $lte: ["$stockQuantity", "$reorderLevel"] },
+    })
+      .sort({ stockQuantity: 1 })
+      .limit(10);
+
+    res.json({ medicines });
+  } catch (error) {
+    res.status(500).json({
+      message: "Failed to fetch low stock medicines",
+      error: error.message,
+    });
+  }
+});
 app.get("/api/medicines/stats", async (req, res) => {
   try {
     const now = new Date();
