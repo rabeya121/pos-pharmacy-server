@@ -210,6 +210,59 @@ app.get("/api/suppliers", async (req, res) => {
     });
   }
 });
+app.put("/api/suppliers/:id", async (req, res) => {
+  try {
+    if (!req.body.name || !req.body.phone) {
+      return res.status(400).json({
+        message: "Supplier name and phone are required",
+      });
+    }
+
+    const supplier = await Supplier.findByIdAndUpdate(
+      req.params.id,
+      req.body,
+      {
+        new: true,
+        runValidators: true,
+      },
+    );
+
+    if (!supplier) {
+      return res.status(404).json({
+        message: "Supplier not found",
+      });
+    }
+
+    res.json(supplier);
+  } catch (error) {
+    res.status(500).json({
+      message: "Failed to update supplier",
+      error: error.message,
+    });
+  }
+});
+
+app.delete("/api/suppliers/:id", async (req, res) => {
+  try {
+    const supplier = await Supplier.findByIdAndDelete(req.params.id);
+
+    if (!supplier) {
+      return res.status(404).json({
+        message: "Supplier not found",
+      });
+    }
+
+    res.json({
+      message: "Supplier deleted successfully",
+      supplier,
+    });
+  } catch (error) {
+    res.status(500).json({
+      message: "Failed to delete supplier",
+      error: error.message,
+    });
+  }
+});
 
 mongoose
   .connect(process.env.MONGODB_URI)
