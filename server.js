@@ -10,6 +10,7 @@ const mongoose = require("mongoose");
 const Medicine = require("./models/Medicine");
 const Supplier = require("./models/Supplier");
 const Purchase = require("./models/Purchase");
+const Sale = require("./models/Sale");
 require("dotenv").config();
 
 const PORT = 8000;
@@ -147,7 +148,6 @@ app.get("/api/medicines/stats", async (req, res) => {
       expiringSoonCount,
       expiredCount,
       todayPurchase,
-
     });
   } catch (error) {
     res.status(500).json({
@@ -352,6 +352,85 @@ app.get("/api/purchases", async (req, res) => {
   } catch (error) {
     res.status(500).json({
       message: "Failed to fetch purchases",
+      error: error.message,
+    });
+  }
+});
+
+app.post("/api/sales", async (req, res) => {
+  try {
+    const { medicine, quantity, saleDate } = req.body;
+
+    if (!medicine || !quantity) {
+      return res.status(400).json({
+        message: "Medicine and quantity are required",
+      });
+    }
+
+    if (Number(quantity) < 1) {
+      return res.status(400).json({
+        message: "Quantity must be at least 1",
+      });
+    }
+
+    const existingMedicine = await Medicine.findById(medicine);
+
+    if (!existingMedicine) {
+      return res.status(404).json({
+        message: "Medicine not found",
+      });
+    }
+
+    if (
+      existingMedicine.expiryDate &&
+      new Date(existingMedicine.expiryDate) < new Date()
+    ) {
+      return res.status(400).json({
+        message: "This medicine is expired and cannot be sold",
+      });
+    }
+
+    const updatedMedicine = await Medicine.findOneAndUpdate(
+      { _id: medicine, stockQuantity: { $gte: Number(quantity) } },
+      { $inc: { stockQuantity: -Number(quantity) } },
+      { new: true },
+    );
+
+    if (!updatedMedicine) {
+      return res.status(400).json({
+        message: `Not enough stock. Available: ${existingMedicine.stockQuantity}`,
+      });
+    }
+
+    const unitPrice = existingMedicine.sellingPrice;
+
+    const sale = await Sale.create({
+      medicine,
+      quantity: Number(quantity),
+      unitPrice,
+      totalAmount: Number(quantity) * unitPrice,
+      saleDate: saleDate || Date.now(),
+    });
+
+    res.status(201).json(sale);
+  } catch (error) {
+    res.status(500).json({
+      message: "Failed to create sale",
+      error: error.message,
+    });
+  }
+});
+
+app.get("/api/sales", async (req, res) => {
+  try {
+    const sales = await Sale.find()
+      .populate("medicine", "name")
+      .sort({ saleDate: -1 });
+
+    res.json({ sales });
+  } catch (error) {
+    res.status(500).json({
+      message: "Failed to fetch sales",
       error: error.message,
     });
   }
