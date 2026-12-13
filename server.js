@@ -9,6 +9,7 @@ app.use(express.json());
 const mongoose = require("mongoose");
 const Medicine = require("./models/Medicine");
 const Supplier = require("./models/Supplier");
+const Purchase = require("./models/Purchase");
 require("dotenv").config();
 
 const PORT = 8000;
@@ -218,14 +219,10 @@ app.put("/api/suppliers/:id", async (req, res) => {
       });
     }
 
-    const supplier = await Supplier.findByIdAndUpdate(
-      req.params.id,
-      req.body,
-      {
-        new: true,
-        runValidators: true,
-      },
-    );
+    const supplier = await Supplier.findByIdAndUpdate(req.params.id, req.body, {
+      new: true,
+      runValidators: true,
+    });
 
     if (!supplier) {
       return res.status(404).json({
@@ -259,6 +256,81 @@ app.delete("/api/suppliers/:id", async (req, res) => {
   } catch (error) {
     res.status(500).json({
       message: "Failed to delete supplier",
+      error: error.message,
+    });
+  }
+});
+app.post("/api/purchases", async (req, res) => {
+  try {
+    const { supplier, medicine, quantity, unitPrice, purchaseDate } = req.body;
+
+    if (!supplier || !medicine || !quantity || unitPrice === undefined) {
+      return res.status(400).json({
+        message: "Supplier, medicine, quantity and unit price are required",
+      });
+    }
+
+    if (Number(quantity) < 1) {
+      return res.status(400).json({
+        message: "Quantity must be at least 1",
+      });
+    }
+
+    if (Number(unitPrice) < 0) {
+      return res.status(400).json({
+        message: "Unit price cannot be negative",
+      });
+    }
+
+    const existingMedicine = await Medicine.findById(medicine);
+
+    if (!existingMedicine) {
+      return res.status(404).json({
+        message: "Medicine not found",
+      });
+    }
+
+    const existingSupplier = await Supplier.findById(supplier);
+
+    if (!existingSupplier) {
+      return res.status(404).json({
+        message: "Supplier not found",
+      });
+    }
+
+    const purchase = await Purchase.create({
+      supplier,
+      medicine,
+      quantity: Number(quantity),
+      unitPrice: Number(unitPrice),
+      totalAmount: Number(quantity) * Number(unitPrice),
+      purchaseDate: purchaseDate || Date.now(),
+    });
+
+    await Medicine.findByIdAndUpdate(medicine, {
+      $inc: { stockQuantity: Number(quantity) },
+    });
+
+    res.status(201).json(purchase);
+  } catch (error) {
+    res.status(500).json({
+      message: "Failed to create purchase",
+      error: error.message,
+    });
+  }
+});
+
+app.get("/api/purchases", async (req, res) => {
+  try {
+    const purchases = await Purchase.find()
+      .populate("supplier", "name")
+      .populate("medicine", "name")
+      .sort({ purchaseDate: -1 });
+
+    res.json({ purchases });
+  } catch (error) {
+    res.status(500).json({
+      message: "Failed to fetch purchases",
       error: error.message,
     });
   }
