@@ -122,11 +122,32 @@ app.get("/api/medicines/stats", async (req, res) => {
       expiryDate: { $lt: now },
     });
 
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+
+    const endOfToday = new Date();
+    endOfToday.setHours(23, 59, 59, 999);
+
+    const todayPurchaseResult = await Purchase.aggregate([
+      {
+        $match: {
+          purchaseDate: { $gte: startOfToday, $lte: endOfToday },
+        },
+      },
+      {
+        $group: { _id: null, total: { $sum: "$totalAmount" } },
+      },
+    ]);
+
+    const todayPurchase = todayPurchaseResult[0]?.total || 0;
+
     res.json({
       totalMedicines,
       lowStockCount,
       expiringSoonCount,
       expiredCount,
+      todayPurchase,
+
     });
   } catch (error) {
     res.status(500).json({
