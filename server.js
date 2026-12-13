@@ -142,12 +142,27 @@ app.get("/api/medicines/stats", async (req, res) => {
 
     const todayPurchase = todayPurchaseResult[0]?.total || 0;
 
+    const todaySalesResult = await Sale.aggregate([
+      {
+        $match: {
+          saleDate: { $gte: startOfToday, $lte: endOfToday },
+        },
+      },
+      {
+        $group: { _id: null, total: { $sum: "$totalAmount" } },
+      },
+    ]);
+
+    const todaySales = todaySalesResult[0]?.total || 0;
+
     res.json({
       totalMedicines,
       lowStockCount,
       expiringSoonCount,
       expiredCount,
       todayPurchase,
+      todaySales,
+
     });
   } catch (error) {
     res.status(500).json({
