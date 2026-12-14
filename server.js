@@ -11,6 +11,7 @@ const Medicine = require("./models/Medicine");
 const Supplier = require("./models/Supplier");
 const Purchase = require("./models/Purchase");
 const Sale = require("./models/Sale");
+const Invoice = require("./models/Invoice");
 require("dotenv").config();
 
 const PORT = 8000;
@@ -461,6 +462,141 @@ app.get("/api/sales", async (req, res) => {
   } catch (error) {
     res.status(500).json({
       message: "Failed to fetch sales",
+      error: error.message,
+    });
+  }
+});
+
+app.post("/api/invoices", async (req, res) => {
+  const deducted = [];
+
+  try {
+    const { items, discount } = req.body;
+
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({
+        message: "Add at least one medicine to the invoice",
+      });
+    }
+
+    // একই medicine দুবার থাকলে quantity যোগ করে নিই
+    const quantityByMedicine = new Map();
+
+    for (const item of items) {
+      const qty = Number(item.quantity);
+
+      if (!item.medicine || !Number.isInteger(qty) || qty < 1) {
+        return res.status(400).json({
+          message: "Each item needs a medicine and a quantity of at least 1",
+        });
+      }
+
+      const key = String(item.medicine);
+      quantityByMedicine.set(key, (quantityByMedicine.get(key) || 0) + qty);
+    }
+
+    // সব item আগে যাচাই করি
+    const invoiceItems = [];
+
+    for (const [medicineId, qty] of quantityByMedicine) {
+      const medicine = await Medicine.findById(medicineId);
+
+      if (!medicine) {
+        return res.status(404).json({
+          message: "A medicine in the invoice was not found",
+        });
+      }
+
+      if (medicine.expiryDate && new Date(medicine.expiryDate) < new Date()) {
+        return res.status(400).json({
+          message: `${medicine.name} is expired and cannot be sold`,
+        });
+      }
+
+      if ((medicine.stockQuantity ?? 0) < qty) {
+        return res.status(400).json({
+          message: `Not enough stock for ${medicine.name}. Available: ${medicine.stockQuantity}`,
+        });
+      }
+
+      invoiceItems.push({
+        medicine: medicine._id,
+        name: medicine.name,
+        quantity: qty,
+        unitPrice: medicine.sellingPrice,
+        lineTotal: qty * medicine.sellingPrice,
+      });
+    }
+
+    const subtotal = invoiceItems.reduce(
+      (sum, item) => sum + item.lineTotal,
+      0,
+    );
+    const discountAmount = Number(discount) || 0;
+
+    if (discountAmount < 0 || discountAmount > subtotal) {
+      return res.status(400).json({
+        message: "Discount must be between 0 and the subtotal",
+      });
+    }
+
+    // stock কমাই (প্রতিটা শর্তসহ), কোনোটা ব্যর্থ হলে আগেরগুলো ফেরত
+    for (const item of invoiceItems) {
+      const updated = await Medicine.findOneAndUpdate(
+        { _id: item.medicine, stockQuantity: { $gte: item.quantity } },
+        { $inc: { stockQuantity: -item.quantity } },
+        { new: true },
+      );
+
+      if (!updated) {
+        for (const d of deducted) {
+          await Medicine.findByIdAndUpdate(d.medicine, {
+            $inc: { stockQuantity: d.quantity },
+          });
+        }
+
+        return res.status(400).json({
+          message: `Not enough stock for ${item.name}. Please try again.`,
+        });
+      }
+
+      deducted.push({ medicine: item.medicine, quantity: item.quantity });
+    }
+
+    const count = await Invoice.countDocuments();
+    const invoiceNumber = `INV-${String(count + 1).padStart(4, "0")}`;
+
+    const invoice = await Invoice.create({
+      invoiceNumber,
+      items: invoiceItems,
+      subtotal,
+      discount: discountAmount,
+      totalAmount: subtotal - discountAmount,
+    });
+
+    res.status(201).json(invoice);
+  } catch (error) {
+    for (const d of deducted) {
+      await Medicine.findByIdAndUpdate(d.medicine, {
+        $inc: { stockQuantity: d.quantity },
+      });
+    }
+
+    res.status(500).json({
+      message: "Failed to create invoice",
+      error: error.message,
+    });
+  }
+});
+
+app.get("/api/invoices", async (req, res) => {
+  try {
+    const invoices = await Invoice.find().sort({ invoiceDate: -1 });
+
+    res.json({ invoices });
+  } catch (error) {
+    res.status(500).json({
+      message: "Failed to fetch invoices",
       error: error.message,
     });
   }
