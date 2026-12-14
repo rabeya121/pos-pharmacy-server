@@ -162,7 +162,6 @@ app.get("/api/medicines/stats", async (req, res) => {
       expiredCount,
       todayPurchase,
       todaySales,
-
     });
   } catch (error) {
     res.status(500).json({
@@ -431,6 +430,22 @@ app.post("/api/sales", async (req, res) => {
   } catch (error) {
     res.status(500).json({
       message: "Failed to create sale",
+      error: error.message,
+    });
+  }
+});
+
+app.get("/api/sales/recent", async (req, res) => {
+  try {
+    const sales = await Sale.find()
+      .populate("medicine", "name")
+      .sort({ saleDate: -1 })
+      .limit(5);
+
+    res.json({ sales });
+  } catch (error) {
+    res.status(500).json({
+      message: "Failed to fetch recent sales",
       error: error.message,
     });
   }
